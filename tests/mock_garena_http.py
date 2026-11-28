@@ -12,6 +12,7 @@ from Crypto.Util.Padding import unpad
 
 from unified_ff.account_generator import decode_protobuf
 from unified_ff.config import AES_IV, AES_KEY, Settings
+from unified_ff.protocol import encode_message
 
 
 def _varint(value):
@@ -53,6 +54,10 @@ class _Handler(BaseHTTPRequestHandler):
             self._token(body, state)
         elif self.path == "/MajorRegister":
             self._major(body, state)
+        elif self.path == "/MajorLogin":
+            self._major_login(body, state)
+        elif self.path == "/GetLoginData":
+            self._get_login_data(body, state)
         else:
             self._send_json(404, {"code": 404})
 
@@ -110,6 +115,41 @@ class _Handler(BaseHTTPRequestHandler):
         game_id = 5_000_000_000 + state.major_calls
         self._send_bytes(200, _encode_message({3: game_id, 9: str(name)}))
 
+    def _major_login(self, body, state):
+        state.major_login_calls += 1
+        if state.fail_major_login:
+            self._send_json(500, {"code": 1})
+            return
+        payload = encode_message(
+            {
+                1: state.major_login_uid,
+                2: "IND",
+                8: f"session-token-{state.major_login_calls}",
+                10: state.base_url,
+                21: 1_700_000_000,
+                22: AES_KEY,
+                23: AES_IV,
+            }
+        )
+        self._send_bytes(200, payload)
+
+    def _get_login_data(self, body, state):
+        state.get_login_data_calls += 1
+        if state.fail_login_data:
+            self._send_json(500, {"code": 1})
+            return
+        payload = encode_message(
+            {
+                1: state.major_login_uid,
+                3: "IND",
+                4: "MockPlayer",
+                14: state.online_ip_port,
+                20: 0,
+                32: state.online_ip_port,
+            }
+        )
+        self._send_bytes(200, payload)
+
     def _send_json(self, status, payload):
         self._send_bytes(status, json.dumps(payload).encode(), "application/json")
 
@@ -134,15 +174,25 @@ class MockGarenaServer:
         fail_register=False,
         fail_token=False,
         fail_major=False,
+        fail_major_login=False,
+        fail_login_data=False,
+        major_login_uid=9_876_543_210,
+        online_ip_port="127.0.0.1:1",
     ):
         self.rate_limit_after = rate_limit_after
         self.rate_limit_mode = rate_limit_mode
         self.fail_register = fail_register
         self.fail_token = fail_token
         self.fail_major = fail_major
+        self.fail_major_login = fail_major_login
+        self.fail_login_data = fail_login_data
+        self.major_login_uid = major_login_uid
+        self.online_ip_port = online_ip_port
         self.register_calls = 0
         self.token_calls = 0
         self.major_calls = 0
+        self.major_login_calls = 0
+        self.get_login_data_calls = 0
         self.uid_counter = 0
         self.passwords = {}
         self.names = []

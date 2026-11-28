@@ -69,6 +69,7 @@ GUEST_REGISTER_URL = "https://100067.connect.garena.com/api/v2/oauth/guest:regis
 TOKEN_GRANT_URL = "https://ffmconnect.live.gop.garenanow.com/api/v2/oauth/guest/token:grant"
 TOKEN_GRANT_FALLBACK_URL = "https://100067.connect.garena.com/oauth/guest/token/grant"
 MAJOR_REGISTER_URL = "https://loginbp.ppmainecoonghj.com/MajorRegister"
+MAJOR_LOGIN_URL = "https://loginbp.ppmainecoonghj.com/MajorLogin"
 
 
 def resolve_region(value):
@@ -87,6 +88,7 @@ class Settings:
     token_grant_url: str = TOKEN_GRANT_URL
     token_grant_fallback_url: str = TOKEN_GRANT_FALLBACK_URL
     major_register_url: str = MAJOR_REGISTER_URL
+    major_login_url: str = MAJOR_LOGIN_URL
     api_key: bytes = API_KEY
     aes_key: bytes = AES_KEY
     aes_iv: bytes = AES_IV

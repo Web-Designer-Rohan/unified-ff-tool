@@ -26,45 +26,56 @@ The unified package is `unified_ff/`. Legacy files are reference material and ar
 | Phase 1 — Audit & dependency baseline | **Complete** | `AUDIT.md`, root `requirements.txt` |
 | Phase 2 — Account persistence | **Complete** | `unified_ff/account_store.py`, `tests/test_account_store.py` |
 | Phase 3 — Config, guest generation, HTTP mock | **Complete** | `unified_ff/config.py`, `unified_ff/account_generator.py`, `tests/mock_garena_http.py`, `tests/test_account_generator.py` |
-| Phase 4 — Protocol, connector, team cycler | **Remaining** | `unified_ff/protocol.py`, `unified_ff/connector.py`, `unified_ff/team_cycler.py` |
-| Phase 5 — TCP mock, end-to-end test, CLI, runner | **Remaining** | `tests/mock_game_tcp.py`, `tests/test_end_to_end_mock.py`, `unified_ff/cli.py`, `run.py` |
+| Phase 4 — Protocol, connector, team cycler | **Complete** | `unified_ff/protocol.py`, `unified_ff/connector.py`, `unified_ff/team_cycler.py`, `tests/test_protocol_and_cycler.py` |
+| Phase 5 — TCP mock, end-to-end test, CLI, runner | **Complete** | `tests/mock_game_tcp.py`, `tests/test_end_to_end_mock.py`, `tests/test_cli_integration.py`, `unified_ff/cli.py`, `run.py` |
 
 > Note: the original task outline listed Phase 3 as remaining, but the repository already contains the Phase 3 files and their tests pass. This memory reflects the actual state.
 
 ### 1.3 Verification snapshot
 
-- Full suite: `python3 -m pytest tests -q` → **14 passed**.
-- Phase 3 suite: `python3 -m pytest tests/test_account_generator.py -v` → **5 passed**.
-- Phase 2 suite: `python3 -m pytest tests/test_account_store.py -v` → **9 passed**.
+- Full suite: `python3 -m pytest -v` → **34 passed** in ~3.9s (exit 0).
+  - `tests/test_account_generator.py` — 5
+  - `tests/test_account_store.py` — 9
+  - `tests/test_cli_integration.py` — 1
+  - `tests/test_end_to_end_mock.py` — 1
+  - `tests/test_protocol_and_cycler.py` — 18
+- `python3 run.py --help` → exit 0, lists every CLI flag.
 - `python3 -m pyflakes unified_ff tests` → no findings.
-- Legacy sub-repository working tree is clean.
 - `pycryptodome` was missing in the environment and was installed to run the tests. It is listed in root `requirements.txt`.
 
 ### 1.4 Current file layout
 
 ```text
-/root/Guild_Glory_Bot/
+/root/unified-ff-tool/               # Git repo, branch main -> origin/main
+├── .gitignore
 ├── AUDIT.md
 ├── requirements.txt
 ├── memory.md
+├── run.py                          # CLI entrypoint
 ├── unified_ff/
 │   ├── __init__.py
 │   ├── account_store.py
 │   ├── config.py
-│   └── account_generator.py
+│   ├── account_generator.py
+│   ├── protocol.py
+│   ├── connector.py
+│   ├── team_cycler.py
+│   └── cli.py
 ├── tests/
 │   ├── mock_garena_http.py
+│   ├── mock_game_tcp.py
 │   ├── test_account_store.py
-│   └── test_account_generator.py
-├── free-fire-guild-bot-tcp/        # legacy git sub-repository
+│   ├── test_account_generator.py
+│   ├── test_protocol_and_cycler.py
+│   ├── test_end_to_end_mock.py
+│   └── test_cli_integration.py
+├── free-fire-guild-bot-tcp/        # legacy sources, tracked as plain files
 │   ├── app.py
 │   ├── xC4.py
 │   ├── xHeaders.py
 │   ├── Pb2/
 │   ├── APIS/insta.py
-│   ├── accounts.json
-│   ├── guest100067.txt
-│   └── ...
+│   └── ...                         # accounts.json / guest100067.txt now untracked
 └── guest_account_creator/          # legacy standalone generator
     ├── main.py
     ├── README.md
@@ -309,7 +320,18 @@ Five tests:
 4. Non-rate-limit token failures are counted without setting `rate_limited`.
 5. Generated accounts merge into `AccountStore` end-to-end with a timestamped backup and duplicate preservation.
 
-### 2.7 How the completed pieces fit
+### 2.7 Phase 4–5 modules
+
+| Module | Responsibility |
+|---|---|
+| `unified_ff/protocol.py` | Varint/length-delimited encoding, AES-CBC encrypt/decrypt, MajorLogin request serialization, MajorLogin/GetLoginData parsing, and packet builders: startup auth, join team, start match, leave squad. No module-level connection state. |
+| `unified_ff/connector.py` | `GameSessionConnector` owns one account: token grant → MajorLogin → GetLoginData → TCP connect → startup auth. Per-account `writer`, timeouts, `ConnectorError`/`AuthenticationError`, idempotent `close()`. |
+| `unified_ff/team_cycler.py` | `TeamSessionCycler` / `run_team_cycle`: join → start match (sustained for `start_duration`) → lobby wait → leave, repeated `cycles` times, returning a metrics dict (`cycles_completed`, `start_packets_sent`, `errors`, `stopped_early`); supports a stop event and cancellation. |
+| `unified_ff/cli.py` + `run.py` | Non-interactive argparse CLI: generate guest accounts, merge with backup/dedupe, then optionally cycle a team over the real or mock endpoints. Exit codes: `0` ok, `2` no accounts. |
+| `tests/mock_game_tcp.py` | Asyncio TCP mock on `127.0.0.1:0`; frames startup auth by deterministic forward parse (uid, timestamp, length marker, AES blocks) and team packets by the `6 + declared-length` header; records `events`, `event_kinds`, `packets`, `connections`, `disconnects`. |
+| `tests/test_cli_integration.py` | Runs `python3 run.py` as a subprocess (in a worker thread, so the asyncio TCP mock keeps serving) with `--count/--accounts-file/--backup-dir/--team-code/--auth-base-url/--login-base-url`, then checks stdout, written accounts, backup contents and the packets the mock received. |
+
+### 2.8 How the completed pieces fit
 
 ```text
 generate_bulk()
@@ -390,7 +412,7 @@ Phase 3 removes all of these from the library path.
 
 ---
 
-## 4. Remaining Roadmap (Phases 4–5)
+## 4. Roadmap Reference (Phases 4–5 — now complete)
 
 ### Phase 4 — Protocol, connector, team cycler
 
@@ -456,91 +478,57 @@ Phase 3 removes all of these from the library path.
 
 ### 5.1 Repository state
 
-**Workspace root `/root/Guild_Glory_Bot` is not a Git repository.**
+The workspace root **is** a Git repository:
 
 ```text
-fatal: not a git repository (or any of the parent directories): .git
+branch: main, tracking origin/main
+remote: https://github.com/Web-Designer-Rohan/unified-ff-tool.git
 ```
 
-Therefore `AUDIT.md`, `requirements.txt`, `memory.md`, `unified_ff/`, and `tests/` are currently outside version control.
+- `free-fire-guild-bot-tcp/` is **no longer a gitlink**: no `mode 160000` entries remain and it
+  has no embedded `.git`. Its sources (16 files) are tracked as ordinary files.
+- The legacy file contents were not modified by any phase; only tracking changed.
 
-**Legacy sub-repository `free-fire-guild-bot-tcp/`**
+### 5.2 `.gitignore`
 
 ```text
-On branch subhajit-maji
-Your branch is up to date with 'origin/subhajit-maji'.
-nothing to commit, working tree clean
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+.subscribed
+backups/
+accounts.json
+token.txt
+guest100067.txt
+kaddu yt/
 ```
 
-- Remote:
-  ```text
-  origin  https://github.com/subhajit-maji/free-fire-guild-bot-tcp.git (fetch)
-  origin  https://github.com/subhajit-maji/free-fire-guild-bot-tcp.git (push)
-  ```
-- Local branches: `subhajit-maji`.
-- Remote branches: `origin/HEAD -> origin/subhajit-maji`, `origin/subhajit-maji`, plus 12 `origin/copilot/*` branches.
-- Latest commit: `bdff2e4 Update accounts.json`.
+Verified with `git check-ignore -v`: every entry above matches.
 
-### 5.2 `.gitignore` state
+### 5.3 Credential/account dumps
 
-| Location | Contents |
+| Path | State |
 |---|---|
-| `/root/Guild_Glory_Bot/.gitignore` | **Missing** |
-| `free-fire-guild-bot-tcp/.gitignore` | `__pycache__/`, `*.pyc` only |
-| `guest_account_creator/.gitignore` | **Missing** |
+| `free-fire-guild-bot-tcp/accounts.json` | **Untracked** (`git rm --cached`), still on disk |
+| `free-fire-guild-bot-tcp/guest100067.txt` | **Untracked** (`git rm --cached`), still on disk |
+| `token.txt`, `backups/`, `kaddu yt/`, root `accounts.json` | Ignored; never created in-repo by tests (they use `tmp_path`) |
 
-Not ignored today: `.pytest_cache/`, `accounts.json`, `guest100067.txt`, `token.txt`, `backups/`, generated `kaddu yt/` output, `.env`, temp files.
+`git ls-files | grep -Ei "token|guest1000|kaddu|accounts\.json|backup"` → no matches.
 
-### 5.3 Files containing credentials, tokens, or large account lists
-
-| Path | Contents | Git status | Recommendation |
-|---|---|---|---|
-| `free-fire-guild-bot-tcp/accounts.json` | 200 `{uid, password}` pairs (10-digit UIDs, 64-char hex passwords) | **Tracked** in legacy repo | Remove from tracking/history; rotate if repo was public |
-| `free-fire-guild-bot-tcp/guest100067.txt` | One guest account (`com.garena.msdk.guest_uid`, `...guest_password`) | **Tracked** in legacy repo | Remove from tracking/history; rotate |
-| `free-fire-guild-bot-tcp/app.py` | Hardcoded guest UID/password at line 3792 (same as `guest100067.txt`) | **Tracked** | Move to env/config; rotate; do not ship |
-| `unified_ff/config.py` | Protocol secrets: `API_KEY`, `AES_KEY`, `AES_IV`, `GGRE_TOKEN` | Not in Git (root not a repo) | Keep out of public commits or treat as sensitive protocol material |
-| `guest_account_creator/main.py` | Same protocol secrets and flow constants | Not in Git (root not a repo) | Same as above |
-| `token.txt` | Runtime bearer token written by legacy `xHeaders.ToK` | **Not present** | Ignore it before it appears |
-| `backups/` | Account backups created by `merge_accounts` | **Not present** | Ignore; never commit |
-| `kaddu yt/` | Legacy generator output (`accounts.txt`, `accounts_<REGION>_<timestamp>.json`) | **Not present** | Ignore; never commit |
-| `.pytest_cache/` | Local pytest cache | Present, untracked | Add to `.gitignore` |
-
-### 5.4 Pre-push hygiene checklist
-
-Do **not** run `git push` yet. Before publishing:
-
-1. Decide repository layout. The unified tool lives at the workspace root; the legacy code is a separate Git repo. Initialize the root repo only after adding a `.gitignore`.
-2. Rotate the guest credentials in `guest100067.txt` and all 200 passwords in `accounts.json` if the legacy repo has ever been public.
-3. Remove tracked secrets from the legacy repo:
-   ```bash
-   git -C free-fire-guild-bot-tcp rm --cached accounts.json guest100067.txt
-   ```
-   Then rewrite history (`git filter-repo` or BFG) before pushing, because `git rm --cached` alone leaves the old blobs in history.
-4. Add ignores for:
-   ```text
-   __pycache__/
-   *.pyc
-   .pytest_cache/
-   accounts.json
-   guest100067.txt
-   token.txt
-   backups/
-   kaddu yt/
-   .env
-   *.tmp
-   ```
-5. Keep `unified_ff/config.py` and `guest_account_creator/main.py` out of public releases, or move protocol constants to a non-committed config/env file.
-6. Never commit `backups/` or generated account outputs.
-7. Confirm `git status` is clean and `git diff --cached` contains no secrets before the first push.
-8. If the root becomes a repo, add the legacy sub-repo as a submodule or vendor it deliberately; do not accidentally commit its `.git/` directory.
-
----
+**Still outstanding (history, not working tree):** both files remain in earlier commits of this
+repo (and `app.py` still hardcodes the same guest UID/password). Publishing them further does not
+remove them; the blobs need `git filter-repo`/BFG and the credentials should be rotated.
 
 ## 6. Continue Here
 
-- **Objective:** complete the unified tool without modifying legacy sources.
-- **Done:** Phase 1 audit/deps, Phase 2 account store, Phase 3 config/generator/mock/tests (14 tests passing).
-- **Next:** Phase 4 — `unified_ff/protocol.py`, `unified_ff/connector.py`, `unified_ff/team_cycler.py`.
-- **Blocker:** protobuf gencode/runtime mismatch must be resolved before reusing `Pb2/` or legacy login packets.
-- **Security blocker before any push:** tracked `accounts.json` / `guest100067.txt` and hardcoded credentials in `app.py`; rotate and scrub history.
-- **Do not push yet.** Create/verify `.gitignore`, remove tracked secrets, then ask for approval.
+- **Objective:** unified Free Fire tool complete; legacy sources untouched.
+- **Done:** Phases 1–5. Full suite `python3 -m pytest -v` → **34 passed**.
+- **CLI:** `python3 run.py --count N [--region IND] [--team-code CODE] [--cycles N]
+  [--accounts-file PATH] [--backup-dir PATH] [--auth-base-url URL] [--login-base-url URL]`.
+  Exercised end-to-end as a subprocess in `tests/test_cli_integration.py`.
+- **Blocker (legacy reuse only):** protobuf gencode/runtime mismatch in `Pb2/`.
+- **Security follow-up:** credentials still present in this repo's Git *history*; rotate and scrub
+  before treating the repo as safe to publish.
+- **Next:** optional — `pyflakes` clean-up pass, CI workflow running pytest, or resolving the
+  `Pb2/` protobuf pin.
