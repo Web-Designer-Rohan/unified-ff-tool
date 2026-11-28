@@ -16,6 +16,7 @@ from .config import DEFAULT_SETTINGS
 from .protocol import (
     LoginData,
     MajorLoginResponse,
+    build_create_squad_packet,
     build_join_team_packet,
     build_leave_squad_packet,
     build_start_match_packet,
@@ -191,6 +192,12 @@ class GameSessionConnector:
         self._require_connected()
         await self._send(
             build_join_team_packet(team_code, self.key, self.iv, self.region)
+        )
+
+    async def create_squad(self, region=None):
+        self._require_connected()
+        await self._send(
+            build_create_squad_packet(region or self.region, self.key, self.iv)
         )
 
     async def send_start_match(self, target_id=None):

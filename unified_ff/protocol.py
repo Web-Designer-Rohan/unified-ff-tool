@@ -386,3 +386,66 @@ def build_start_match_packet(
 def build_leave_squad_packet(target_id, key: bytes, iv: bytes, region: str) -> bytes:
     fields = {1: 7, 2: {1: int(target_id)}}
     return frame_packet(_region_packet_type(region), encode_message(fields), key, iv)
+
+
+def build_create_squad_packet(region: str, key: bytes, iv: bytes) -> bytes:
+    """Build the legacy ``OpEnSq`` squad-creation frame."""
+    fields = {
+        1: 1,
+        2: {
+            2: "\x01",
+            3: 1,
+            4: 1,
+            5: "en",
+            9: 1,
+            11: 1,
+            13: 1,
+            14: {2: 5756, 6: 11, 8: "1.111.5", 9: 2, 10: 4},
+        },
+    }
+    return frame_packet(_region_packet_type(region), encode_message(fields), key, iv)
+
+
+def _strip_frame(data: bytes) -> bytes | None:
+    """Drop a plaintext ``0514``/``0515``/``0519`` frame header."""
+    if len(data) < 12 or data[0] != 0x05 or data[1] not in (0x14, 0x15, 0x19):
+        return None
+    if int.from_bytes(data[2:6], "big") != len(data) - 6:
+        return None
+    return data[6:]
+
+
+def _squad_code_from(fields: Mapping[int, Any]) -> str | None:
+    squad = fields.get(5)
+    nested = decode_message(squad) if isinstance(squad, bytes) else fields
+    code = nested.get(31)
+    if isinstance(code, bytes):
+        try:
+            code = code.decode("utf-8")
+        except UnicodeDecodeError:
+            return None
+    if not isinstance(code, str):
+        return None
+    code = code.strip()
+    return code if code and code.isprintable() else None
+
+
+def parse_created_squad_code(raw_payload: bytes) -> str | None:
+    """Read the squad code (legacy ``5.data.31``) from a squad-created response.
+
+    Returns ``None`` when the response is empty, malformed or has no code;
+    it never fabricates one.
+    """
+    if not raw_payload:
+        return None
+    data = bytes(raw_payload)
+    for candidate in (data, _strip_frame(data)):
+        if not candidate:
+            continue
+        try:
+            code = _squad_code_from(decode_message(candidate))
+        except Exception:
+            code = None
+        if code:
+            return code
+    return None

@@ -5,14 +5,24 @@ from __future__ import annotations
 import asyncio
 
 from unified_ff.config import AES_IV, AES_KEY
-from unified_ff.protocol import aes_decrypt, decode_message
+from unified_ff.protocol import (
+    aes_decrypt,
+    decode_message,
+    encode_message,
+    frame_packet,
+)
 
 
 class MockGameTcpServer:
-    """Accept game-socket clients and record framed packets and events."""
+    """Accept game-socket clients and record framed packets and events.
 
-    def __init__(self, host="127.0.0.1"):
+    Set ``squad_code`` to make the server answer create-squad frames with a
+    squad-created response carrying that code (``None`` stays silent).
+    """
+
+    def __init__(self, host="127.0.0.1", squad_code=None):
         self.host = host
+        self.squad_code = squad_code
         self.port = 0
         self.packets = []
         self.payloads = []
@@ -79,7 +89,10 @@ class MockGameTcpServer:
                         break
                     frame, kind = extracted
                     buffer = buffer[len(frame) :]
-                    self._record(frame, kind)
+                    kind = self._record(frame, kind)
+                    if kind == "create_squad" and self.squad_code is not None:
+                        writer.write(self._squad_created_frame())
+                        await writer.drain()
         finally:
             self.disconnects += 1
             self._writers.discard(writer)
@@ -139,6 +152,7 @@ class MockGameTcpServer:
             except Exception:
                 fields = {}
             event_kind = {
+                1: "create_squad",
                 4: "join_team",
                 9: "start_match",
                 7: "leave_squad",
@@ -153,6 +167,13 @@ class MockGameTcpServer:
                 "raw": frame,
             }
         )
+        return event_kind
+
+    def _squad_created_frame(self):
+        payload = encode_message(
+            {5: {1: 9_876_543_210, 14: "chat0001", 31: self.squad_code}}
+        )
+        return frame_packet("0515", payload, AES_KEY, AES_IV)
 
     async def __aenter__(self):
         return await self.start()
