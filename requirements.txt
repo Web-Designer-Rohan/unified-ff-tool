@@ -1,0 +1,23 @@
+# Workspace-level dependencies derived from actual imports in:
+#   free-fire-guild-bot-tcp/app.py, xC4.py, xHeaders.py, APIS/insta.py
+#   guest_account_creator/main.py
+#
+# Install with:  python -m pip install -r requirements.txt
+#
+# NOTE: protobuf is pinned to >=6.30,<7 because six of the generated
+# Pb2/*_pb2.py modules were produced by protoc 6.30.0 and call
+# google.protobuf.runtime_version.ValidateProtobufRuntimeVersion(6, 30, 0).
+# Two modules (Fo_pb2.py, MajoRLoGinrEq_pb2.py) are still 4.25.1 gencode.
+# Regenerate all of Pb2/ with a single protoc version before changing this pin.
+
+requests>=2.28.0
+urllib3>=1.26.0
+pycryptodome>=3.18.0
+protobuf>=6.30.0,<7
+protobuf-decoder
+aiohttp>=3.8.0
+
+# Optional layers. Remove these two if the Instagram/Flask API and the
+# cfonts console banner are dropped from the unified tool (see AUDIT.md §4).
+cfonts
+Flask>=2.2.0
